@@ -129,7 +129,15 @@ void Chooser::next() {
     }
     file.close();
 
+    // Both the headless IPC relay and the `qs ipc call` client have no GUI. When tacit-portal is
+    // D-Bus activated at boot before WAYLAND_DISPLAY is imported into systemd, `qs` aborts in QPA
+    // unless given the offscreen platform plugin.
+    QProcessEnvironment headlessEnv = QProcessEnvironment::systemEnvironment();
+    if (!headlessEnv.contains(QStringLiteral("QT_QPA_PLATFORM")))
+        headlessEnv.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+
     m_relay = new QProcess(this);
+    m_relay->setProcessEnvironment(headlessEnv);
     m_relay->setProcessChannelMode(QProcess::MergedChannels);
     connect(m_relay, &QProcess::readyReadStandardOutput, this, [this] {
         while (m_relay && m_relay->canReadLine()) {
@@ -156,6 +164,7 @@ void Chooser::next() {
     m_relay->start(m_qs, {QStringLiteral("-p"), m_relayFile});
 
     auto *call = new QProcess(this);
+    call->setProcessEnvironment(headlessEnv);
     // no shell to open Files in: the call is over (unless a later one has begun)
     connect(call, &QProcess::finished, this, [this, call, serial](int code, QProcess::ExitStatus status) {
         call->deleteLater();
